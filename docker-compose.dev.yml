@@ -1,0 +1,36 @@
+services:
+  api:
+    build:
+      dockerfile: docker/Dockerfile.api
+      target: builder
+    command: npm run dev -w apps/api
+    volumes:
+      - ./apps/api/src:/app/apps/api/src
+      - ./packages/types/src:/app/packages/types/src
+      - ./packages/utils/src:/app/packages/utils/src
+      - ./packages/ui/src:/app/packages/ui/src
+    environment:
+      NODE_ENV: development
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.web
+      target: builder
+    command: npm run dev -w apps/web
+    ports:
+      - "5173:5173"
+      - "3000:80"
+    volumes:
+      - ./apps/web/src:/app/apps/web/src
+      - ./apps/web/index.html:/app/apps/web/index.html
+      - ./apps/web/vite.config.ts:/app/apps/web/vite.config.ts
+      - ./packages/types/src:/app/packages/types/src
+      - ./packages/utils/src:/app/packages/utils/src
+      - ./packages/ui/src:/app/packages/ui/src
+    environment:
+      NODE_ENV: development
+
+  nginx:
+    volumes:
+      - ./docker/nginx.dev.conf:/etc/nginx/nginx.conf:ro

@@ -1,0 +1,19 @@
+import { Outlet } from 'react-router-dom';
+import { Header } from './Header';
+import { Footer } from './Footer';
+import { MobileNav } from './MobileNav';
+import { CompareDrawer } from '@/components/wishlist/CompareDrawer';
+
+export function Layout() {
+  return (
+    <div className="relative flex min-h-screen flex-col">
+      <Header />
+      <main className="flex-1">
+        <Outlet />
+      </main>
+      <Footer />
+      <MobileNav />
+      <CompareDrawer />
+    </div>
+  );
+}

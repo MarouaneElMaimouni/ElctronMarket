@@ -1,0 +1,50 @@
+FROM node:18-alpine AS deps
+RUN apk add --no-cache libc6-compat
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY packages/types/package.json packages/types/
+COPY packages/utils/package.json packages/utils/
+COPY packages/ui/package.json packages/ui/
+COPY apps/api/package.json apps/api/
+COPY prisma/ prisma/
+RUN npm ci --only=production --ignore-scripts
+RUN npm ci --only=development --ignore-scripts
+
+FROM node:18-alpine AS builder
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY package.json package-lock.json tsconfig.json ./
+COPY packages/types/ packages/types/
+COPY packages/utils/ packages/utils/
+COPY packages/ui/ packages/ui/
+COPY apps/api/ apps/api/
+COPY prisma/ prisma/
+RUN npm run build -w packages/types && npm run build -w packages/utils && npm run build -w packages/ui
+RUN npm run build -w apps/api
+RUN npx prisma generate
+
+FROM node:18-alpine AS runner
+RUN apk add --no-cache libc6-compat curl
+WORKDIR /app
+RUN addgroup --system --gid 1001 nodejs && adduser --system --uid 1001 appuser
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/packages/types/dist ./packages/types/dist
+COPY --from=builder /app/packages/types/package.json ./packages/types/package.json
+COPY --from=builder /app/packages/utils/dist ./packages/utils/dist
+COPY --from=builder /app/packages/utils/package.json ./packages/utils/package.json
+COPY --from=builder /app/packages/ui/dist ./packages/ui/dist
+COPY --from=builder /app/packages/ui/package.json ./packages/ui/package.json
+COPY --from=builder /app/apps/api/dist ./apps/api/dist
+COPY --from=builder /app/apps/api/package.json ./apps/api/package.json
+COPY --from=builder /app/prisma ./prisma
+COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
+COPY docker/entrypoint.api.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+USER appuser
+EXPOSE 4000
+ENV NODE_ENV=production
+ENV PORT=4000
+HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
+  CMD curl -f http://localhost:4000/api/health || exit 1
+ENTRYPOINT ["/entrypoint.sh"]
+CMD ["node", "apps/api/dist/index.js"]
